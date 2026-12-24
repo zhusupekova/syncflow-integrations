@@ -75,7 +75,7 @@ class JobQueueEngine {
     }
 
     this.timer = setInterval(() => {
-      void this.tick();
+      void this.runNext();
     }, 450);
 
     this.cronTimer = setInterval(() => {
@@ -141,7 +141,14 @@ class JobQueueEngine {
     const state = appStore.getState();
     state.jobs.unshift(job);
     if (state.jobs.length > 60) {
-      state.jobs.length = 60;
+      // Trim history only. Pending jobs and the dead-letter queue are recoverable work.
+      let excess = state.jobs.length - 60;
+      for (let i = state.jobs.length - 1; i >= 0 && excess > 0; i--) {
+        if (state.jobs[i].status === 'completed') {
+          state.jobs.splice(i, 1);
+          excess--;
+        }
+      }
     }
     appStore.notify();
     return job;
@@ -174,7 +181,7 @@ class JobQueueEngine {
     return removed;
   }
 
-  private async tick(): Promise<void> {
+  public async runNext(): Promise<void> {
     if (this.activeJobId) return;
 
     const nowMs = Date.now();
