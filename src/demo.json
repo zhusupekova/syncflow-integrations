@@ -1,0 +1,104 @@
+{
+  "products": [
+    {
+      "id": "prod_lamp_01",
+      "sku": "NC-LMP-401",
+      "name": "Керамическая лампа Solis",
+      "category": "Освещение",
+      "description": "Матовый шамот ручной формовки, латунный шток с матовой шлифовкой и мягкий рассеянный свет 2700K.",
+      "priceUsd": 240,
+      "stock": 14,
+      "weightKg": 2.4,
+      "imageUrl": "/src/assets/images/product_ceramic_lamp_1797350995507.jpg",
+      "originHub": "Berlin"
+    },
+    {
+      "id": "prod_spk_02",
+      "sku": "NC-AUD-208",
+      "name": "Студийный монитор Klang W1",
+      "category": "Аудио",
+      "description": "Корпус из анодированного алюминия и шпона ореха, балансный ЦАП и нейтральная частотная характеристика.",
+      "priceUsd": 490,
+      "stock": 8,
+      "weightKg": 4.1,
+      "imageUrl": "/src/assets/images/product_acoustic_speaker_1797350995283.jpg",
+      "originHub": "Zurich"
+    },
+    {
+      "id": "prod_kbd_03",
+      "sku": "NC-INP-650",
+      "name": "Механическая клавиатура Tactile 65",
+      "category": "Периферия",
+      "description": "Фрезерованный алюминиевый корпус CNC, горячая замена переключателей и кабель в тканевой оплётке.",
+      "priceUsd": 310,
+      "stock": 19,
+      "weightKg": 1.8,
+      "imageUrl": "/src/assets/images/product_mechanical_keyboard_1797350995420.jpg",
+      "originHub": "Tokyo"
+    },
+    {
+      "id": "prod_fol_04",
+      "sku": "NC-ACC-112",
+      "name": "Кожаное портфолио Atelier 14\"",
+      "category": "Аксессуары",
+      "description": "Кожа растительного дубления, стальная фурнитура и отделения для ноутбука 14 дюймов и скетчбука.",
+      "priceUsd": 175,
+      "stock": 23,
+      "weightKg": 0.9,
+      "imageUrl": "/src/assets/images/product_leather_folio_1797350996831.jpg",
+      "originHub": "London"
+    }
+  ],
+  "orders": [],
+  "webhookEvents": [],
+  "jobs": [],
+  "storageObjects": [],
+  "cache": {
+    "stats": {
+      "engine": "redis-compatible",
+      "hits": 0,
+      "misses": 2,
+      "hitRatePct": 0,
+      "keyCount": 1,
+      "memoryBytes": 1831
+    },
+    "keys": [
+      {
+        "key": "catalog:products:v1",
+        "namespace": "catalog",
+        "ttlRemainingSec": 45,
+        "ttlTotalSec": 45,
+        "sizeBytes": 1831,
+        "hits": 0,
+        "updatedAt": "2026-12-15T20:06:06.931Z"
+      }
+    ]
+  },
+  "externalApiLogs": [],
+  "analyticsSummary": null,
+  "partnerHealthy": true,
+  "partnerDeliveries": [],
+  "scheduledTasks": [
+    {
+      "id": "cron_fx_warm",
+      "name": "Прогрев курсов валют (ECB → Redis)",
+      "intervalLabel": "каждые 60с",
+      "lastRunAt": null,
+      "runCount": 0,
+      "lastSummary": "Ожидает запуска"
+    },
+    {
+      "id": "cron_analytics_rollup",
+      "name": "Агрегация GMV и хабов доставки",
+      "intervalLabel": "каждые 60с",
+      "lastRunAt": null,
+      "runCount": 0,
+      "lastSummary": "Ожидает запуска"
+    }
+  ],
+  "capabilities": {
+    "stripeMode": "hmac-sandbox",
+    "s3Mode": "local-s3-adapter",
+    "redisMode": "in-memory-redis"
+  }
+}

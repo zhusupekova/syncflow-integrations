@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>NordicCraft — Маркетплейс и платформа интеграций</title>
+    <meta name="description" content="Полнофункциональный маркетплейс с интеграцией Stripe и webhook-обработкой, внешними API, S3-совместимым хранилищем, очередью фоновых задач и Redis-кэшированием." />
+    <meta property="og:title" content="NordicCraft — Маркетплейс и платформа интеграций" />
+    <meta property="og:description" content="Полнофункциональный маркетплейс с интеграцией Stripe и webhook-обработкой, внешними API, S3-совместимым хранилищем, очередью фоновых задач и Redis-кэшированием." />
+    <meta property="og:type" content="website" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Manrope:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@500;600;700&display=swap" rel="stylesheet" />
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+    <script type="module">
+      if (import.meta.env.MODE === 'pages') {
+        const notice = document.createElement('div');
+        notice.textContent = 'Демо · серверные операции отключены';
+        notice.style.cssText = 'position:fixed;bottom:3px;left:50%;transform:translateX(-50%);background:#161821eb;color:white;border-radius:8px;font:11px/1.4 system-ui;padding:3px 9px;pointer-events:none;white-space:nowrap;z-index:2147483647';
+        document.body.append(notice);
+      }
+    </script>
+  </body>
+</html>
+
