@@ -132,6 +132,10 @@ export function verifyAndProcessStripeWebhook(
 
   try {
     parsed = JSON.parse(rawBody);
+    if (!parsed || typeof parsed.id !== 'string' || !parsed.id.trim() ||
+        typeof parsed.type !== 'string' || !parsed.type.trim()) {
+      throw new Error('Missing webhook identity');
+    }
   } catch {
     const badLog: WebhookEventLog = {
       id: `wh_${crypto.randomBytes(4).toString('hex')}`,
@@ -223,71 +227,80 @@ export function verifyAndProcessStripeWebhook(
     };
   }
 
-  state.processedWebhookIds.push(eventId);
-  if (state.processedWebhookIds.length > 200) {
-    state.processedWebhookIds.shift();
-  }
-
-  let payloadSummary = `Событие ${eventType} обработано`;
-  const order = state.orders.find(
-    (o) =>
-      (orderId && o.id === orderId) ||
-      (paymentIntentId && o.paymentIntentId === paymentIntentId),
+  // Bind both references when present. A rejected delivery must remain retryable.
+  const order = state.orders.find(o =>
+    Boolean(paymentIntentId) && o.paymentIntentId === paymentIntentId &&
+    (!orderId || o.id === orderId)
   );
-
-  if (order) {
-    if (eventType === 'payment_intent.succeeded') {
-      if (order.status !== 'paid') {
-        order.status = 'paid';
-        order.updatedAt = receivedAt;
-        // Decrement stock on confirmed payment
-        for (const item of order.items) {
-          const prod = state.products.find((p) => p.id === item.productId);
-          if (prod) {
-            prod.stock = Math.max(0, prod.stock - item.quantity);
-          }
-        }
-        cacheStore.del('catalog:products:v1');
-        cacheStore.delByPrefix('analytics:');
-
-        jobQueue.enqueue({
-          type: 'email.order_confirmation',
-          payload: {
-            orderId: order.id,
-            email: order.customerEmail,
-            amount: order.displayAmount,
-            currency: order.currency,
-          },
-        });
-        jobQueue.enqueue({
-          type: 'invoice.pdf_generate',
-          payload: {
-            orderId: order.id,
-          },
-        });
-        jobQueue.enqueue({
-          type: 'analytics.daily_rollup',
-          payload: {
-            trigger: eventId,
-          },
-        });
-      }
-      payloadSummary = `Заказ ${order.id} переведён в статус «Оплачен», поставлены 3 фоновые задачи`;
-    } else if (eventType === 'payment_intent.payment_failed') {
-      order.status = 'failed';
-      order.updatedAt = receivedAt;
-      payloadSummary = `Оплата заказа ${order.id} отклонена шлюзом`;
-    } else if (eventType === 'charge.refunded') {
-      order.status = 'refunded';
-      order.updatedAt = receivedAt;
-      cacheStore.delByPrefix('analytics:');
-      jobQueue.enqueue({
-        type: 'webhook.merchant_notify',
-        payload: { orderId: order.id, event: 'refunded' },
-      });
-      payloadSummary = `Возврат по заказу ${order.id} проведён, партнёр уведомлён`;
-    }
+  const prematureRefund = eventType === 'charge.refunded' &&
+    order?.status !== 'paid' && order?.status !== 'refunded';
+  if (!order || prematureRefund) {
+    const payloadSummary = !order ? 'Order reference mismatch' : 'Payment not yet confirmed';
+    const log: WebhookEventLog = {
+      id: 'wh_' + crypto.randomUUID(), eventId, type: eventType, orderId, paymentIntentId,
+      signatureValid: true, idempotentDuplicate: false, httpStatus: 409,
+      signatureHeader: signatureHeader || '', payloadSummary, rawPayload: rawBody.slice(0, 800),
+      processingMs: Date.now() - startedAt, receivedAt,
+    };
+    state.webhookEvents.unshift(log);
+    state.webhookEvents.splice(40);
+    appStore.notify();
+    return { httpStatus: 409, body: { error: payloadSummary }, log };
   }
+
+  let payloadSummary = 'Состояние заказа не изменилось';
+  const payable = order.status === 'requires_payment' || order.status === 'failed';
+  if (eventType === 'payment_intent.succeeded' && payable) {
+    order.status = 'paid';
+    order.updatedAt = receivedAt;
+    // Decrement stock on confirmed payment
+    for (const item of order.items) {
+      const prod = state.products.find((p) => p.id === item.productId);
+      if (prod) {
+        prod.stock = Math.max(0, prod.stock - item.quantity);
+      }
+    }
+    cacheStore.del('catalog:products:v1');
+    cacheStore.delByPrefix('analytics:');
+
+    jobQueue.enqueue({
+      type: 'email.order_confirmation',
+      payload: {
+        orderId: order.id,
+        email: order.customerEmail,
+        amount: order.displayAmount,
+        currency: order.currency,
+      },
+    });
+    jobQueue.enqueue({
+      type: 'invoice.pdf_generate',
+      payload: {
+        orderId: order.id,
+      },
+    });
+    jobQueue.enqueue({
+      type: 'analytics.daily_rollup',
+      payload: {
+        trigger: eventId,
+      },
+    });
+    payloadSummary = `Заказ ${order.id} переведён в статус «Оплачен», поставлены 3 фоновые задачи`;
+  } else if (eventType === 'payment_intent.payment_failed' && payable) {
+    order.status = 'failed';
+    order.updatedAt = receivedAt;
+    payloadSummary = `Оплата заказа ${order.id} отклонена шлюзом`;
+  } else if (eventType === 'charge.refunded' && order.status === 'paid') {
+    order.status = 'refunded';
+    order.updatedAt = receivedAt;
+    cacheStore.delByPrefix('analytics:');
+    jobQueue.enqueue({
+      type: 'webhook.merchant_notify',
+      payload: { orderId: order.id, event: 'refunded' },
+    });
+    payloadSummary = `Возврат по заказу ${order.id} проведён, партнёр уведомлён`;
+  }
+  state.processedWebhookIds.push(eventId);
+  if (state.processedWebhookIds.length > 200) state.processedWebhookIds.shift();
 
   const okLog: WebhookEventLog = {
     id: `wh_${crypto.randomBytes(4).toString('hex')}`,
