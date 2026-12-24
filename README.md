@@ -1,5 +1,9 @@
 # SyncFlow Hub
 
+[![Verify](https://github.com/zhusupekova/syncflow-integrations/actions/workflows/verify.yml/badge.svg)](https://github.com/zhusupekova/syncflow-integrations/actions/workflows/verify.yml)
+
+[Engineering notes · Webhook replay and recovery](docs/engineering.md) · [Tests](tests/payments.test.mjs)
+
 A storefront integration sandbox with signed webhooks, background jobs and a retry queue.
 
 [Live demo](https://zhusupekova.github.io/SyncFlow-Hub/) · [Portfolio](https://zhusupekova.github.io/) · [Browser test](tests/preview.test.mjs)
