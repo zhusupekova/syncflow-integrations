@@ -1,3 +1,4 @@
+import { DatabaseSync } from 'node:sqlite';
 import { EventEmitter } from 'node:events';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -99,71 +100,69 @@ function createInitialState(): PersistedState {
 class AppStore {
   public readonly bus = new EventEmitter();
   private state: PersistedState;
-  private saveTimer: NodeJS.Timeout | null = null;
+  private readonly database: DatabaseSync;
+  private batching = false;
 
   constructor() {
-    if (!fs.existsSync(DATA_DIR)) {
-      fs.mkdirSync(DATA_DIR, { recursive: true });
-    }
-    this.state = this.load();
+    fs.mkdirSync(DATA_DIR, { recursive: true });
+    this.database = new DatabaseSync(path.join(DATA_DIR, 'syncflow.sqlite'));
+    this.database.exec(`
+      PRAGMA journal_mode = WAL;
+      PRAGMA synchronous = FULL;
+      CREATE TABLE IF NOT EXISTS workspace (
+        id INTEGER PRIMARY KEY CHECK (id = 1), snapshot TEXT NOT NULL
+      );
+      CREATE TABLE IF NOT EXISTS accepted_events (
+        id TEXT PRIMARY KEY, received_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+      );
+    `);
+    const row = this.database.prepare('SELECT snapshot FROM workspace WHERE id=1').get();
+    // Import an existing demo once. Never silently reset a corrupt database.
+    const snapshot = row?.snapshot ?? (fs.existsSync(STATE_FILE) ? fs.readFileSync(STATE_FILE, 'utf8') : null);
+    this.state = snapshot ? { ...createInitialState(), ...JSON.parse(String(snapshot)) } : createInitialState();
+    if (!row) this.persist(this.state.processedWebhookIds);
   }
 
-  private load(): PersistedState {
+  hasEvent(id: string) {
+    return Boolean(this.database.prepare('SELECT 1 FROM accepted_events WHERE id=?').get(id));
+  }
+
+  private persist(ids: string[] = []) {
+    this.database.exec('BEGIN IMMEDIATE');
     try {
-      if (fs.existsSync(STATE_FILE)) {
-        const raw = fs.readFileSync(STATE_FILE, 'utf8');
-        const parsed = JSON.parse(raw) as Partial<PersistedState>;
-        return {
-          products:
-            Array.isArray(parsed.products) && parsed.products.length > 0
-              ? parsed.products
-              : SEED_PRODUCTS,
-          orders: Array.isArray(parsed.orders) ? parsed.orders : [],
-          webhookEvents: Array.isArray(parsed.webhookEvents)
-            ? parsed.webhookEvents
-            : [],
-          processedWebhookIds: Array.isArray(parsed.processedWebhookIds)
-            ? parsed.processedWebhookIds
-            : [],
-          jobs: Array.isArray(parsed.jobs) ? parsed.jobs : [],
-          storageObjects: Array.isArray(parsed.storageObjects)
-            ? parsed.storageObjects
-            : [],
-          externalApiLogs: Array.isArray(parsed.externalApiLogs)
-            ? parsed.externalApiLogs
-            : [],
-          partnerHealthy:
-            typeof parsed.partnerHealthy === 'boolean'
-              ? parsed.partnerHealthy
-              : true,
-          partnerDeliveries: Array.isArray(parsed.partnerDeliveries)
-            ? parsed.partnerDeliveries
-            : [],
-        };
-      }
-    } catch {
-      // Fallback to clean initial state if persisted JSON is unreadable
+      const record = this.database.prepare('INSERT OR IGNORE INTO accepted_events (id) VALUES (?)');
+      for (const id of ids) record.run(id);
+      this.database.prepare('INSERT OR REPLACE INTO workspace VALUES (1, ?)').run(JSON.stringify(this.state));
+      this.database.exec('COMMIT');
+    } catch (error) {
+      this.database.exec('ROLLBACK');
+      throw error;
     }
-    return createInitialState();
   }
 
-  private schedulePersist(): void {
-    if (this.saveTimer) {
-      clearTimeout(this.saveTimer);
+  // The handler is synchronous. Defer worker notifications until the whole
+  // payment, stock change and resulting jobs are committed together.
+  atomicDelivery<T>(processEvent: () => T): T {
+    const before = structuredClone(this.state);
+    const previous = new Set(before.processedWebhookIds);
+    this.batching = true;
+    let result: T;
+    try {
+      result = processEvent();
+      this.persist(this.state.processedWebhookIds.filter(id => !previous.has(id)));
+    } catch (error) {
+      this.state = before;
+      throw error;
+    } finally {
+      this.batching = false;
     }
-    this.saveTimer = setTimeout(() => {
-      try {
-        const tmpFile = `${STATE_FILE}.tmp`;
-        fs.writeFileSync(tmpFile, JSON.stringify(this.state, null, 2), 'utf8');
-        fs.renameSync(tmpFile, STATE_FILE);
-      } catch {
-        // Ignore transient write errors
-      }
-    }, 60);
+    this.bus.emit('change');
+    return result;
   }
 
   public notify(): void {
-    this.schedulePersist();
+    if (this.batching) return;
+    this.persist();
     this.bus.emit('change');
   }
 

@@ -21,9 +21,25 @@ The NordicCraft demo follows a product catalog through checkout and background p
 - [Payment simulation and optional provider integration](server/payments.ts)
 - [Boundary between static preview and server-backed actions](src/main.tsx)
 
+## Run the full demo
+
+```sh
+docker compose up --build
+```
+
+Open [localhost on port 4312](http://127.0.0.1:4312/). Use sample data only. Stop with `docker compose down`.
+
+Run a signed sandbox payment and inspect [queue metrics](http://127.0.0.1:4312/api/metrics). SQLite persists accepted IDs and a workspace snapshot in one transaction. The metrics endpoint counts queued, retrying and dead-letter jobs and errors in the last 40 webhook records. Keep this single-process sandbox local.
+
+![Workflow](docs/diagrams/workflow.png)
+
+[Editable diagram](docs/diagrams/workflow.drawio) · [Build and coverage reports](https://github.com/zhusupekova/syncflow-integrations/actions/workflows/verify.yml)
+
+CI checks the production build, runs tests and starts the Docker stack. The Node coverage report covers modules loaded by Node tests. Chrome behavior is checked separately. A successful main build produces a Pages release artifact.
+
 ## Run locally
 
-Use Node.js 22.13 or newer and npm.
+Use Node.js 24.12 or newer and npm.
 
 ```sh
 npm ci

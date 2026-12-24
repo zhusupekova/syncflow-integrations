@@ -51,6 +51,20 @@ test('sandbox delivery and recovery', async t => {
     assert.equal(state.jobs.length, 3);
     assert.equal(product.stock, stock - 2);
   });
+  await t.test('durable ID survives eviction and a fresh process', async () => {
+    const { execFileSync } = await import('node:child_process');
+    const { createRequire } = await import('node:module');
+    const loader = createRequire(import.meta.url).resolve('tsx/esm');
+    state.processedWebhookIds.length = 0;
+    appStore.notify();
+    const store = new URL('../server/store.ts', import.meta.url).href;
+    const output = execFileSync(process.execPath, ['--import', loader, '--input-type=module', '-e',
+      `import { appStore } from '${store}';
+       console.log(JSON.stringify([appStore.hasEvent('a'), appStore.getState().jobs.length]))`],
+      {encoding:'utf8'});
+    assert.deepEqual(JSON.parse(output), [true, 3]);
+    assert.equal(send(success, 'a').body.duplicate, true);
+  });
   await t.test('refund can be retried but is terminal', () => {
     assert.equal(send(refund, 'r').httpStatus, 200);
     send(refund, 'r2');

@@ -1,0 +1,10 @@
+services:
+  web:
+    build: .
+    ports: ["127.0.0.1:4312:3000"]
+    environment:
+      BIND_HOST: 0.0.0.0
+    volumes:
+      - data:/app/.data
+volumes:
+  data:

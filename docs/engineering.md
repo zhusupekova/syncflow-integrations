@@ -29,4 +29,4 @@ node --test tests/payments.test.mjs
 
 ## Boundary
 
-This is a single-process simulator with a 200-ID window and delayed JSON snapshots. A crash before persistence can lose changes. Multiple workers would need a shared transactional event ledger and an outbox for side effects. The static preview does not run the worker.
+The SQLite ledger keeps event IDs after the 200-entry in-memory history rolls over. A fresh-process test verifies that IDs and jobs survive restart. The worker and server share one process. An external delivery could still be repeated after a crash, so a real recipient would need idempotent delivery keys. The static preview does not run the worker.

@@ -118,6 +118,16 @@ async function startServer() {
   // Standard JSON parser for all remaining API endpoints
   app.use('/api', express.json({ limit: '1mb' }));
 
+  app.get('/api/metrics', (_req, res) => {
+    const { jobs, webhookEvents } = appStore.getState();
+    const count = (status: string) => jobs.filter(job => job.status === status).length;
+    res.json({
+      queued: count('queued'), running: count('processing'), retrying: count('retry_wait'),
+      deadLetters: count('dead_letter'), recentWebhookErrors: webhookEvents.filter(e => e.httpStatus >= 400).length,
+      windowSize: webhookEvents.length,
+    });
+  });
+
   app.get('/api/health', (_req, res) => {
     res.json({ ok: true, uptimeSec: Math.round(process.uptime()) });
   });
@@ -601,7 +611,7 @@ async function startServer() {
 
   jobQueue.start();
 
-  app.listen(PORT, '127.0.0.1', () => {
+  app.listen(PORT, process.env.BIND_HOST || '127.0.0.1', () => {
     console.log(`NordicCraft full-stack server running on http://127.0.0.1:${PORT}`);
   });
 }

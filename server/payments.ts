@@ -111,7 +111,11 @@ export function buildSignedStripeWebhook(options: {
   };
 }
 
-export function verifyAndProcessStripeWebhook(
+export function verifyAndProcessStripeWebhook(body: Buffer, signature: string | undefined) {
+  return appStore.atomicDelivery(() => processDelivery(body, signature));
+}
+
+function processDelivery(
   rawBodyBuffer: Buffer,
   signatureHeader: string | undefined,
 ): { httpStatus: number; body: Record<string, unknown>; log: WebhookEventLog } {
@@ -151,6 +155,7 @@ export function verifyAndProcessStripeWebhook(
       receivedAt,
     };
     appStore.getState().webhookEvents.unshift(badLog);
+    appStore.getState().webhookEvents.splice(40);
     appStore.notify();
     return {
       httpStatus: 400,
@@ -199,7 +204,7 @@ export function verifyAndProcessStripeWebhook(
   }
 
   const state = appStore.getState();
-  if (state.processedWebhookIds.includes(eventId)) {
+  if (appStore.hasEvent(eventId)) {
     const dupLog: WebhookEventLog = {
       id: `wh_${crypto.randomBytes(4).toString('hex')}`,
       eventId,

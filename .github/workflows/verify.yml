@@ -9,9 +9,34 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: 24
           cache: npm
       - run: npm ci
       - run: npm run lint
       - run: npm run build
-      - run: npm test
+      - run: npm audit --audit-level=high
+      - name: Test and publish Node coverage
+        run: |
+          set -eo pipefail
+          npm run coverage | tee coverage.txt
+          echo '### Node test coverage' >> "$GITHUB_STEP_SUMMARY"
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
+          sed -n '/start of coverage report/,$p' coverage.txt >> "$GITHUB_STEP_SUMMARY"
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: coverage
+          path: coverage.txt
+      - name: Start the local stack
+        run: |
+          docker compose up -d --build
+          curl --fail --retry 12 --retry-all-errors --retry-delay 2 http://127.0.0.1:4312/api/health -o /dev/null
+      - if: always()
+        run: docker compose down
+      - if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+        run: npm run build -- --base=/SyncFlow-Hub/
+      - if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+        uses: actions/upload-artifact@v4
+        with:
+          name: pages-release
+          path: dist
